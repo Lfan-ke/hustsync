@@ -28,6 +28,7 @@ The ctl configuration order is built-in defaults, `/etc/hustsync/ctl.conf`, `$HO
 - ZFS hooks and Btrfs snapshot hooks are unimplemented.
 - `log_retention` (global or per-mirror, default 10, 0 rejected) sets retained sync log files per mirror.
 - `cron` schedules a mirror by local-time cron expression as an alternative to `interval`.
+- Pre-hook failures report `Failed` and reschedule the mirror when `READY`.
 - Manager `/metrics` exports `hustsync_mirrors` / `hustsync_mirror_status`, `hustsync_mirror_last_success_timestamp_seconds`, `hustsync_mirror_sync_duration_seconds`, `hustsync_syncs_total`, `hustsync_workers_registered`, and `hustsync_worker_up` (any HTTP response counts as up).
 - Worker `/metrics` exports `hustsync_worker_jobs_configured`, `hustsync_worker_jobs_running`, `hustsync_worker_jobs_queued`, and `hustsync_worker_concurrency_limit`.Strict loading does not accept arbitrary unknown fields; the library's leniency option does not imply a corresponding daemon CLI flag.
 - Daemon pidfile arguments exist, but writing pidfiles is not implemented. Help text alone does not establish process-management capabilities. Configuration templates are not systemd/container deployment solutions, and the test Worker example accesses a real rsync source; it is not an offline test command.
