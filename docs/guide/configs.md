@@ -104,6 +104,17 @@ The sync process sees `HUSTSYNC_MIRROR_NAME`, `HUSTSYNC_WORKING_DIR`, `HUSTSYNC_
 | `fail_on_match` | A match of this regex in the log fails the run |
 | `size_pattern` | Regex for the mirror size in the log; the first group of the last match |
 
+## log
+
+Both manager and worker configs accept an optional `[log]` table for additional `serlog` outputs and filtering.
+
+| Key | Default | Description |
+|:--:|:--:|:--:|
+| `filter` | from CLI flags | `serlog` filter directive; ignored when `RUST_LOG` is set |
+| `sinks` | empty | Array of `serlog` sink tables (`file`, `loki`, `mail`, etc.) |
+
+Precedence for the log filter is `RUST_LOG` > `[log].filter` > `--debug` / `--verbose` (default `warn`).
+
 ## Differences from tunasync
 
 | Item | tunasync | hustsync |
