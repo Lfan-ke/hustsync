@@ -27,6 +27,7 @@ The ctl configuration order is built-in defaults, `/etc/hustsync/ctl.conf`, `$HO
 - `HUSTSYNC_*` is the project's canonical naming, with `TUNASYNC_*` aliases retained. This is an explicit local naming choice. `api_base_list` is a local configuration entry point with reads from the first address and broadcast writes, not a validated HA protocol.
 - ZFS hooks and Btrfs snapshot hooks are unimplemented.
 - `log_retention` (global or per-mirror, default 10, 0 rejected) sets retained sync log files per mirror.
+- `log_gzip` compresses older rotated sync logs to `.gz` while preserving original mtime.
 - `cron` schedules a mirror by local-time cron expression as an alternative to `interval`.
 - Pre-hook failures report `Failed` and reschedule the mirror when `READY`.
 - Manager `/metrics` exports `hustsync_mirrors` / `hustsync_mirror_status`, `hustsync_mirror_last_success_timestamp_seconds`, `hustsync_mirror_sync_duration_seconds`, `hustsync_syncs_total`, `hustsync_workers_registered`, and `hustsync_worker_up` (any HTTP response counts as up).
