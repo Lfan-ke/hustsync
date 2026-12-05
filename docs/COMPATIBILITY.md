@@ -25,7 +25,7 @@ The ctl configuration order is built-in defaults, `/etc/hustsync/ctl.conf`, `$HO
 - ctl `list --format` uses Tera with simple replacement of Go-style field prefixes. This does not establish Go template syntax compatibility; template syntax and output require separate comparison.
 - This project uses a Rust workspace and redb as its default storage. A Redis adapter exists; `db_file` is a connection URL for Redis. There is no evidence of Go database-file migration or storage binary compatibility.
 - `HUSTSYNC_*` is the project's canonical naming, with `TUNASYNC_*` aliases retained. This is an explicit local naming choice. `api_base_list` is a local configuration entry point with reads from the first address and broadcast writes, not a validated HA protocol.
-- Btrfs snapshot hooks are unimplemented.
+-
 - `log_retention` (global or per-mirror, default 10, 0 rejected) sets retained sync log files per mirror.
 - `log_gzip` compresses older rotated sync logs to `.gz` while preserving original mtime.
 - `cron` schedules a mirror by local-time cron expression as an alternative to `interval`.
