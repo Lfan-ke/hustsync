@@ -4,7 +4,7 @@
 
 mod contract;
 
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, sync::Arc};
 
 use axum::{
     Router,
@@ -184,6 +184,60 @@ async fn next_sync_metric_omits_unscheduled_mirror_states() -> Res {
 }
 
 #[tokio::test]
+async fn retrying_failed_attempt_counts_in_metrics_without_advancing_streak() -> Res {
+    let (mgr, _dir) = contract::manager_with(None);
+    let app = Arc::clone(&mgr).make_router();
+
+    let status_payload = |status: &str| {
+        json!({
+            "name": "m1", "worker": "w1", "upstream": "rsync://up/m/", "size": "", "error_msg": "retry",
+            "last_update": "1970-01-01T00:00:00Z", "last_started": "1970-01-01T00:00:00Z",
+            "last_ended": "1970-01-01T00:00:00Z", "next_schedule": "1970-01-01T00:00:00Z",
+            "status": status, "is_master": true
+        })
+    };
+
+    for (status, retrying) in [("pre-syncing", false), ("syncing", false), ("failed", true)] {
+        let mut req =
+            Request::post("/workers/w1/jobs/m1").header(header::CONTENT_TYPE, "application/json");
+        if retrying {
+            req = req.header("x-hustsync-retrying", "1");
+        }
+        let resp = app
+            .clone()
+            .oneshot(req.body(Body::from(status_payload(status).to_string()))?)
+            .await?;
+        assert_eq!(resp.status(), StatusCode::OK);
+    }
+    assert!(
+        mgr.streaks.all().iter().all(|(_, n)| *n == 0),
+        "retrying failure advanced streak: {:?}",
+        mgr.streaks.all()
+    );
+
+    let final_req = Request::post("/workers/w1/jobs/m1")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(status_payload("failed").to_string()))?;
+    assert_eq!(
+        app.clone().oneshot(final_req).await?.status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        mgr.streaks.all(),
+        vec![(("m1".to_string(), "w1".to_string()), 1)]
+    );
+
+    let syncs = scrape(&app, "/metrics/syncs").await?;
+    assert!(
+        syncs
+            .lines()
+            .any(|l| l == r#"hustsync_syncs_total{mirror="m1",result="failed",worker="w1"} 2"#),
+        "retrying failed attempt dropped from counter:\n{syncs}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn groups_split_the_whole_without_overlap() -> Res {
     let (app, _dir) = contract::spawn_manager();
     report(&app, "w1", "m1", "success").await?;
@@ -237,6 +291,49 @@ fn unknown_cache_groups_stop_the_manager() -> Res {
     assert!(
         err.to_string().contains("unknown metric group `mirror`"),
         "{err}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn status_report_with_zero_next_scheduled_preserves_schedule() -> Res {
+    let (app, _dir) = contract::spawn_manager();
+    report(&app, "w1", "m1", "success").await?;
+    let next = "2030-01-02T03:04:05Z";
+    let sched = serde_json::json!({
+        "schedules": [{ "name": "m1", "next_schedule": next }]
+    });
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::post("/workers/w1/schedules")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(sched.to_string()))?,
+        )
+        .await?;
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    // Worker status reports send ZERO_TIME (year 1) for next_schedule.
+    // Use "failed" because next_sync is intentionally omitted while syncing/paused/disabled.
+    let zero = "1970-01-01T00:00:00Z";
+    let payload = json!({
+        "name": "m1", "worker": "w1", "upstream": "rsync://up/m/", "size": "", "error_msg": "",
+        "last_update": zero, "last_started": zero, "last_ended": zero,
+        "next_schedule": "0001-01-01T00:00:00Z", "status": "failed", "is_master": true
+    });
+    assert_eq!(
+        post(&app, "/workers/w1/jobs/m1", payload).await?,
+        StatusCode::OK
+    );
+
+    let mirrors = scrape(&app, "/metrics/mirrors").await?;
+    let expected_ts = chrono::DateTime::parse_from_rfc3339(next)?.timestamp();
+    let expected_line = format!(
+        "hustsync_mirror_next_sync_timestamp_seconds{{mirror=\"m1\",worker=\"w1\"}} {expected_ts}"
+    );
+    assert!(
+        mirrors.lines().any(|l| l == expected_line),
+        "next_sync metric disappeared or changed after status report:\n{mirrors}"
     );
     Ok(())
 }
